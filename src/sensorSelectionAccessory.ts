@@ -79,6 +79,13 @@ export class SensorSelectionAccessory {
       const subtype = `roomiq-${s.id}`;
       const svc = this.accessory.getServiceById(Service.Switch, subtype) || this.accessory.addService(Service.Switch, `Use ${s.name}`, subtype);
       svc.setCharacteristic(Characteristic.Name, `Use ${s.name}`);
+      // The Home app (iOS 16+) ignores Name on the second and later services of an accessory and shows the accessory's
+      // name on each switch instead. ConfiguredName is what it reads. Set only when first added, so a rename made in
+      // the Home app (which writes ConfiguredName and is kept in Homebridge's accessory cache) survives restarts.
+      if (!svc.testCharacteristic(Characteristic.ConfiguredName)) {
+        svc.addOptionalCharacteristic(Characteristic.ConfiguredName);
+        svc.setCharacteristic(Characteristic.ConfiguredName, `Use ${s.name}`);
+      }
       svc.getCharacteristic(Characteristic.On)
         .onGet(() => this.shown().has(s.id))
         .onSet(v => this.flip(s.id, v));

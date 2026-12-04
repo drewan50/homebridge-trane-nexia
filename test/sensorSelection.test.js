@@ -49,6 +49,13 @@ test('selection: one switch per sensor, built-in included, on when its weight is
   assert.equal(h.sw(5002).value, true);
 });
 
+test('selection: each switch carries its own ConfiguredName, which the Home app shows (it ignores Name on extra services)', () => {
+  const h = build();
+  const name = id => h.accessory.getServiceById(Service.Switch, `roomiq-${id}`).char(Characteristic.ConfiguredName).value;
+  assert.equal(name(5001), 'Use Hallway Thermostat');
+  assert.equal(name(5002), 'Use Bedroom');
+});
+
 test('selection: turning one off sends the full list with equal weights, after the pause', async () => {
   const h = build();
   h.sw(5001).setter(false);

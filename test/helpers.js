@@ -6,7 +6,7 @@ const mk = (name, statics = {}) => Object.assign(function () {}, { displayName: 
 
 const Characteristic = {
   Manufacturer: mk('Manufacturer'), Model: mk('Model'), SerialNumber: mk('SerialNumber'),
-  FirmwareRevision: mk('FirmwareRevision'), Name: mk('Name'),
+  FirmwareRevision: mk('FirmwareRevision'), Name: mk('Name'), ConfiguredName: mk('ConfiguredName'),
   CurrentHeatingCoolingState: mk('CurrentHeatingCoolingState', { OFF: 0, HEAT: 1, COOL: 2 }),
   TargetHeatingCoolingState: mk('TargetHeatingCoolingState', { OFF: 0, HEAT: 1, COOL: 2, AUTO: 3 }),
   CurrentTemperature: mk('CurrentTemperature'), TargetTemperature: mk('TargetTemperature'),
@@ -46,6 +46,8 @@ class FakeService {
     }
     return this.chars.get(c);
   }
+  testCharacteristic(c) { return this.chars.has(c); }
+  addOptionalCharacteristic(c) { this.char(c); }
   setCharacteristic(c, v) { this.char(c).value = v; return this; }
   getCharacteristic(c) { return this.char(c); }
   updateCharacteristic(c, v) { this.char(c).value = v; this.updates.push([c, v]); return this; }
