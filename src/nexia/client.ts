@@ -205,6 +205,16 @@ export class NexiaClient {
     await this.request<unknown>('POST', href, payload);
   }
 
+  /** Chooses which RoomIQ sensors make up the zone temperature. `sensors` is the zone's full `room_iq_sensors.sensors`
+   *  list with each `weight` already set (equal weights for the chosen ones, 0 for the rest), which is what the Nexia
+   *  app and the reference implementation send. Nexia answers with a `polling_path` and applies the change
+   *  asynchronously; we don't poll it (the next regular house poll shows the result). */
+  async updateActiveSensors(zone: Zone, sensors: unknown[]): Promise<void> {
+    const action = this.findAction(zone, 'room_iq_sensors', ['update_active_sensors']);
+    if (!action) throw new Error(`zone ${zone.id} does not advertise update_active_sensors`);
+    await this.send(action, { updated_sensors: sensors });
+  }
+
   async runMode(zone: Zone, mode: 'permanent_hold' | 'run_schedule', thermostatId?: number): Promise<void> {
     await this.request<unknown>('POST', this.zonePath(zone, thermostatId, 'run_mode'), { value: mode });
   }

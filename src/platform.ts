@@ -12,7 +12,8 @@ import { NexiaClient, NexiaHttpError, type NexiaClientOptions } from './nexia/cl
 import { ThermostatAccessory } from './thermostatAccessory';
 import { OutdoorSensorAccessory } from './outdoorSensorAccessory';
 import { RemoteSensorAccessory } from './remoteSensorAccessory';
-import { thermostatRemoteSensors } from './nexia/roomIq';
+import { SensorSelectionAccessory } from './sensorSelectionAccessory';
+import { thermostatRemoteSensors, zoneRoomIqSensors } from './nexia/roomIq';
 
 const MAX_BACKOFF_MINUTES = MAX_BACKOFF_MS / 60000;
 const STALE_AFTER_POLLS = 3;
@@ -30,7 +31,7 @@ export class TraneNexiaPlatform implements DynamicPlatformPlugin {
   private pollingEnabled = false; // set once the poller has started (credentials present)
   private polling = false; // a poll is in flight
   private pollSoonRequested = false; // a write failed while a poll was in flight: poll again right after it
-  private readonly handlers: Map<string, ThermostatAccessory | OutdoorSensorAccessory | RemoteSensorAccessory> = new Map();
+  private readonly handlers: Map<string, ThermostatAccessory | OutdoorSensorAccessory | RemoteSensorAccessory | SensorSelectionAccessory> = new Map();
   // Accessories the last polls did not report, so a vendor glitch can't make us unregister them.
   private readonly missing: Map<string, { since: number; polls: number }> = new Map();
   private warnedEmptyHouse = false;
@@ -166,7 +167,7 @@ export class TraneNexiaPlatform implements DynamicPlatformPlugin {
     this.stopping = true;
     // A change still waiting out its pause would be lost: send it now (best effort; Homebridge exits shortly after).
     for (const handler of this.handlers.values()) {
-      if (handler instanceof ThermostatAccessory) void handler.flushPendingWrites();
+      if (handler instanceof ThermostatAccessory || handler instanceof SensorSelectionAccessory) void handler.flushPendingWrites();
     }
     if (this.pollTimer) {
       clearTimeout(this.pollTimer);
@@ -239,6 +240,34 @@ export class TraneNexiaPlatform implements DynamicPlatformPlugin {
             (handler as RemoteSensorAccessory).update(t, zone, sensor);
           } else {
             this.handlers.set(uuid, new RemoteSensorAccessory(this, accessory, t, zone, sensor));
+          }
+        }
+      }
+    }
+
+    if (this.config.remoteSensorSelection === true) {
+      for (const t of house.items) {
+        for (const z of t.zones ?? []) {
+          const feature = z.features?.find(f => f?.name === 'room_iq_sensors');
+          if (!feature?.actions?.update_active_sensors || zoneRoomIqSensors(z).length < 2) continue;
+          const uuid = this.api.hap.uuid.generate(`trane-nexia:v2:${house.id}:${t.id}:${z.id}:sensor-selection`);
+          seen.add(uuid);
+          let accessory = this.accessories.find(a => a.UUID === uuid);
+          if (!accessory) {
+            const base = (z.name && z.name.trim() && z.name !== 'NativeZone' ? z.name.trim() : '') || (t.name && t.name.trim()) || `Thermostat ${t.id}-${z.id}`;
+            const name = `${base} Sensors`;
+            this.log.info(`Adding accessory: ${name} (sensor selection for thermostat ${t.id}, zone ${z.id})`);
+            accessory = new this.api.platformAccessory(name, uuid);
+            accessory.context.thermostatId = t.id;
+            accessory.context.zoneId = z.id;
+            this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+            this.accessories.push(accessory);
+          }
+          const handler = this.handlers.get(uuid);
+          if (handler) {
+            (handler as SensorSelectionAccessory).update(t, z);
+          } else {
+            this.handlers.set(uuid, new SensorSelectionAccessory(this, accessory, this.nexia, t, z));
           }
         }
       }

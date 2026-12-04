@@ -168,6 +168,7 @@ Open the Homebridge Config UI at `http://<homebridge-ip>:8581`, go to **Config**
 | `pollInterval` | no       | `30`     | Seconds between Nexia API polls, from 10 to 600. A value outside that range, or one that is not a number, is replaced by the nearest limit (or 30) and noted in the log. |
 | `outdoorTemperatureSensor` | no | `true` | Expose a HomeKit temperature sensor for the outdoor reading. Set `false` to disable. |
 | `remoteSensors` | no | `true` | Expose each RoomIQ remote sensor as a HomeKit temperature sensor. Set `false` to disable. |
+| `remoteSensorSelection` | no | `false` | Add switches to choose which RoomIQ sensors the thermostat averages. Changes thermostat settings. |
 | `appVersion`   | no       | —        | Only needed for `brand: "asair"` (sent as `X-AppVersion`). |
 | `apiUrl`       | no       | —        | Override the Nexia API base URL (for debugging). |
 | `debug`        | no       | `false`  | Verbose logging: every Nexia request, plus a per-thermostat summary of what the plugin read. Shown in the normal Homebridge log; you do not need to enable Homebridge's own debug mode. |
@@ -211,7 +212,17 @@ If a thermostat has wireless RoomIQ sensors, each one gets its own accessory, na
 | Humidity Sensor `CurrentRelativeHumidity` | `humidity`, only when the sensor reports a valid one |
 | Battery `BatteryLevel` / `StatusLowBattery` | `battery_level` / `battery_low`, only for sensors with a battery |
 
-The thermostat's own built-in sensor is not added separately: the thermostat tile already shows the zone temperature, which is the average of the sensors selected in the Nexia app. Sensor readings come from the regular poll, so this adds no requests to Nexia. Choosing which sensors count toward the average is still done in the Nexia app. Disable these accessories with `"remoteSensors": false`.
+The thermostat's own built-in sensor is not added separately: the thermostat tile already shows the zone temperature, which is the average of the sensors selected in the Nexia app. Sensor readings come from the regular poll, so this adds no requests to Nexia. Disable these accessories with `"remoteSensors": false`.
+
+#### Choosing which sensors the thermostat uses (optional)
+
+With `"remoteSensorSelection": true`, each zone with two or more RoomIQ sensors also gets a "<Thermostat> Sensors" accessory with one switch per sensor, the thermostat's built-in sensor included ("Use Hallway Thermostat", "Use Bedroom"). A switch that is on means that sensor counts toward the temperature the thermostat controls to; the chosen sensors are weighted equally, as in the Nexia app. Use them in scenes and automations, for example "Bedroom only" at night.
+
+- Flips are collected for 5 seconds, then sent as one change (`update_active_sensors`).
+- The last switch that is on can't be turned off: the thermostat needs at least one sensor.
+- Nexia applies the change in the background; the switches keep showing the new choice for up to 90 seconds while it does. If a change fails, the switches go back to what the thermostat reports and the error is logged.
+- Changing the sensors changes the temperature the thermostat sees, so it can start or stop heating or cooling right away.
+
 
 ### Writing setpoints
 

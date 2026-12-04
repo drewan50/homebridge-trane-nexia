@@ -208,3 +208,16 @@ test('review M2: every request, including activation, refuses redirects', async 
     assert.equal(calls[0].init.redirect, 'error');
   });
 });
+test('updateActiveSensors posts the sensor list to the advertised action, on the configured host', async () => {
+  await withFetch(() => json({ result: { polling_path: '/backstage/announcements/abc' } }), async (calls) => {
+    const z = zone([{ name: 'room_iq_sensors', actions: { update_active_sensors: act('https://www.mynexia.com/mobile/xxl_zones/9/update_active_sensors', 'POST') } }]);
+    await client().updateActiveSensors(z, [{ id: 1, weight: 1 }, { id: 2, weight: 0 }]);
+    assert.equal(calls[0].url, 'https://www.tranehome.com/mobile/xxl_zones/9/update_active_sensors');
+    assert.equal(calls[0].init.method, 'POST');
+    assert.deepEqual(JSON.parse(calls[0].init.body), { updated_sensors: [{ id: 1, weight: 1 }, { id: 2, weight: 0 }] });
+  });
+  await withFetch(() => json({}), async (calls) => {
+    await assert.rejects(client().updateActiveSensors(zone([]), []), /does not advertise update_active_sensors/);
+    assert.equal(calls.length, 0, 'never guesses a URL for a write');
+  });
+});

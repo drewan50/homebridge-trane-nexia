@@ -324,3 +324,16 @@ test('remote sensors: remoteSensors false adds none; a sensor missing briefly is
   await h.poll();
   assert.deepEqual(removedNames(h), []);
 });
+
+test('sensor selection: off by default; with remoteSensorSelection one accessory per zone, named after the thermostat', async () => {
+  const off = buildPlatform();
+  off.setHouse(roomiqHouse());
+  await off.poll();
+  assert.equal(off.registered.filter(a => /Sensors$/.test(a.displayName)).length, 0);
+
+  const h = buildPlatform({ remoteSensorSelection: true });
+  h.setHouse(roomiqHouse());
+  await h.poll();
+  const sel = h.registered.filter(a => /Sensors$/.test(a.displayName));
+  assert.deepEqual(sel.map(a => [a.displayName, a.UUID]), [['Test Thermostat Sensors', 'uuid(trane-nexia:v2:777:1002:2001:sensor-selection)']]);
+});
