@@ -11,6 +11,8 @@ import { BRANDS, MAX_BACKOFF_MS, MAX_POLL_SECONDS, MIN_POLL_SECONDS, PLATFORM_NA
 import { NexiaClient, NexiaHttpError, type NexiaClientOptions } from './nexia/client';
 import { ThermostatAccessory } from './thermostatAccessory';
 import { OutdoorSensorAccessory } from './outdoorSensorAccessory';
+import { RemoteSensorAccessory } from './remoteSensorAccessory';
+import { thermostatRemoteSensors } from './nexia/roomIq';
 
 const MAX_BACKOFF_MINUTES = MAX_BACKOFF_MS / 60000;
 const STALE_AFTER_POLLS = 3;
@@ -28,7 +30,7 @@ export class TraneNexiaPlatform implements DynamicPlatformPlugin {
   private pollingEnabled = false; // set once the poller has started (credentials present)
   private polling = false; // a poll is in flight
   private pollSoonRequested = false; // a write failed while a poll was in flight: poll again right after it
-  private readonly handlers: Map<string, ThermostatAccessory | OutdoorSensorAccessory> = new Map();
+  private readonly handlers: Map<string, ThermostatAccessory | OutdoorSensorAccessory | RemoteSensorAccessory> = new Map();
   // Accessories the last polls did not report, so a vendor glitch can't make us unregister them.
   private readonly missing: Map<string, { since: number; polls: number }> = new Map();
   private warnedEmptyHouse = false;
@@ -213,6 +215,31 @@ export class TraneNexiaPlatform implements DynamicPlatformPlugin {
           this.handlers.set(uuid, handler);
         } else {
           (handler as ThermostatAccessory).update(t, z, polledAt);
+        }
+      }
+    }
+
+    if (this.config.remoteSensors !== false) {
+      for (const t of house.items) {
+        for (const { zone, sensor } of thermostatRemoteSensors(t)) {
+          // Keyed by thermostat and sensor, not zone: a sensor can move between zones of a zoned system.
+          const uuid = this.api.hap.uuid.generate(`trane-nexia:v2:${house.id}:${t.id}:sensor:${sensor.id}`);
+          seen.add(uuid);
+          let accessory = this.accessories.find(a => a.UUID === uuid);
+          if (!accessory) {
+            this.log.info(`Adding accessory: ${sensor.name} (remote sensor ${sensor.id} on thermostat ${t.id})`);
+            accessory = new this.api.platformAccessory(sensor.name, uuid);
+            accessory.context.thermostatId = t.id;
+            accessory.context.sensorId = sensor.id;
+            this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+            this.accessories.push(accessory);
+          }
+          const handler = this.handlers.get(uuid);
+          if (handler) {
+            (handler as RemoteSensorAccessory).update(t, zone, sensor);
+          } else {
+            this.handlers.set(uuid, new RemoteSensorAccessory(this, accessory, t, zone, sensor));
+          }
         }
       }
     }
