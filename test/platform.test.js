@@ -294,3 +294,33 @@ test('review N1: on shutdown the platform sends the changes that are still waiti
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(sent, [{ cool: 73 }]);
 });
+
+const roomiqHouse = () => ({ id: 777, items: [clone(require('./fixtures/xl824-roomiq-heat.json'))] });
+
+test('remote sensors: one accessory per wireless sensor, keyed by thermostat and sensor id', async () => {
+  const h = buildPlatform();
+  h.setHouse(roomiqHouse());
+  await h.poll();
+  const sensor = h.registered.find(a => a.displayName === 'Bedroom');
+  assert.ok(sensor, 'Bedroom sensor added');
+  assert.equal(sensor.UUID, 'uuid(trane-nexia:v2:777:1002:sensor:5002)');
+  assert.equal(h.registered.filter(a => a.displayName === 'Hallway Thermostat').length, 0, 'built-in sensor not exposed');
+  await h.poll();
+  assert.equal(h.registered.filter(a => a.displayName === 'Bedroom').length, 1, 'not added twice');
+});
+
+test('remote sensors: remoteSensors false adds none; a sensor missing briefly is kept', async () => {
+  const off = buildPlatform({ remoteSensors: false });
+  off.setHouse(roomiqHouse());
+  await off.poll();
+  assert.equal(off.registered.filter(a => a.displayName === 'Bedroom').length, 0);
+
+  const h = buildPlatform();
+  h.setHouse(roomiqHouse());
+  await h.poll();
+  const without = roomiqHouse();
+  without.items[0].zones[0].features = without.items[0].zones[0].features.filter(f => f.name !== 'room_iq_sensors');
+  h.setHouse(without);
+  await h.poll();
+  assert.deepEqual(removedNames(h), []);
+});

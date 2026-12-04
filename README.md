@@ -167,6 +167,7 @@ Open the Homebridge Config UI at `http://<homebridge-ip>:8581`, go to **Config**
 | `houseId`      | no       | auto     | Numeric house ID from the URL. Omit to auto-discover from session. |
 | `pollInterval` | no       | `30`     | Seconds between Nexia API polls, from 10 to 600. A value outside that range, or one that is not a number, is replaced by the nearest limit (or 30) and noted in the log. |
 | `outdoorTemperatureSensor` | no | `true` | Expose a HomeKit temperature sensor for the outdoor reading. Set `false` to disable. |
+| `remoteSensors` | no | `true` | Expose each RoomIQ remote sensor as a HomeKit temperature sensor. Set `false` to disable. |
 | `appVersion`   | no       | —        | Only needed for `brand: "asair"` (sent as `X-AppVersion`). |
 | `apiUrl`       | no       | —        | Override the Nexia API base URL (for debugging). |
 | `debug`        | no       | `false`  | Verbose logging: every Nexia request, plus a per-thermostat summary of what the plugin read. Shown in the normal Homebridge log; you do not need to enable Homebridge's own debug mode. |
@@ -198,6 +199,19 @@ One HomeKit **Thermostat** accessory is created per zone. On single-zone thermos
 ### Outdoor temperature sensor
 
 If any thermostat on the account reports `has_outdoor_temperature`, the plugin adds one additional HomeKit **Temperature Sensor** accessory named "Outdoor Temperature" (shared across the house — Nexia reports a single outdoor reading, not one per thermostat). Disable it with `"outdoorTemperatureSensor": false` in the config.
+
+### Remote (RoomIQ) sensors
+
+If a thermostat has wireless RoomIQ sensors, each one gets its own accessory, named after the sensor in the Nexia app:
+
+| HomeKit service / characteristic | Source in Nexia API |
+| -------------------------------- | ------------------- |
+| Temperature Sensor `CurrentTemperature` | `room_iq_sensors.sensors[].temperature` (converted to °C), ignored while `temperature_valid` is false |
+| Temperature Sensor `StatusActive` | `connected` |
+| Humidity Sensor `CurrentRelativeHumidity` | `humidity`, only when the sensor reports a valid one |
+| Battery `BatteryLevel` / `StatusLowBattery` | `battery_level` / `battery_low`, only for sensors with a battery |
+
+The thermostat's own built-in sensor is not added separately: the thermostat tile already shows the zone temperature, which is the average of the sensors selected in the Nexia app. Sensor readings come from the regular poll, so this adds no requests to Nexia. Choosing which sensors count toward the average is still done in the Nexia app. Disable these accessories with `"remoteSensors": false`.
 
 ### Writing setpoints
 
