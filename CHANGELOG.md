@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- RoomIQ remote sensors: each wireless sensor on a thermostat is now its own HomeKit accessory with a temperature sensor, plus humidity and battery level / low battery when the sensor reports them. The thermostat's built-in sensor is not duplicated. Readings come from the existing poll, so no extra requests are made to Nexia. A reading Nexia marks as invalid keeps the last good value (or shows "No Response" if there never was one). Turn it off with the new `remoteSensors` option (default on). Read-only: choosing which sensors make up the thermostat's average stays in the Nexia app.
+
 ## [1.1.4] - 2026-11-25
 
 ### Fixed

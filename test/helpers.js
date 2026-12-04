@@ -12,9 +12,13 @@ const Characteristic = {
   CurrentTemperature: mk('CurrentTemperature'), TargetTemperature: mk('TargetTemperature'),
   TemperatureDisplayUnits: mk('TemperatureDisplayUnits', { CELSIUS: 0, FAHRENHEIT: 1 }),
   CurrentRelativeHumidity: mk('CurrentRelativeHumidity'),
+  StatusActive: mk('StatusActive'), BatteryLevel: mk('BatteryLevel'),
+  StatusLowBattery: mk('StatusLowBattery', { BATTERY_LEVEL_NORMAL: 0, BATTERY_LEVEL_LOW: 1 }),
+  ChargingState: mk('ChargingState', { NOT_CHARGING: 0, CHARGING: 1, NOT_CHARGEABLE: 2 }),
 };
 const Service = {
   AccessoryInformation: mk('AccessoryInformation'), Thermostat: mk('Thermostat'), TemperatureSensor: mk('TemperatureSensor'),
+  HumiditySensor: mk('HumiditySensor'), Battery: mk('Battery'),
 };
 
 class HapStatusError extends Error {
