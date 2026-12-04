@@ -1,0 +1,119 @@
+{
+  "_note": "Sanitized from the owner's real XL824 (2026-12-04): the room_iq_sensors feature, sensor fields and values are real; IDs, serials and hrefs are fake. Rest of the thermostat follows xl824-cool.json, set to HEAT as the real one was.",
+  "id": 1002,
+  "name": "Test Thermostat",
+  "type": "xl824",
+  "manufacturer": "Trane",
+  "connected": true,
+  "system_status": "System Idle",
+  "has_indoor_humidity": true,
+  "indoor_humidity": "41",
+  "has_outdoor_temperature": true,
+  "outdoor_temperature": "51",
+  "features": [
+    {
+      "name": "advanced_info",
+      "items": [
+        {
+          "label": "Model",
+          "value": "XL824"
+        },
+        {
+          "label": "AUID",
+          "value": "TEST-0001"
+        },
+        {
+          "label": "Firmware Version",
+          "value": "5.9.5"
+        }
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "id": 2001,
+      "type": "xxl_zone",
+      "name": "NativeZone",
+      "current_zone_mode": "HEAT",
+      "temperature": 69,
+      "heating_setpoint": 69,
+      "cooling_setpoint": null,
+      "features": [
+        {
+          "name": "thermostat",
+          "scale": "f",
+          "setpoint_heat_min": 55,
+          "setpoint_cool_max": 99,
+          "setpoint_increment": 1,
+          "setpoint_delta": 3,
+          "actions": {
+            "set_cool_setpoint": {
+              "href": "https://example.invalid/mobile/xxl_zones/2001/setpoints"
+            }
+          }
+        },
+        {
+          "name": "thermostat_mode",
+          "actions": {
+            "update_thermostat_mode": {
+              "href": "https://example.invalid/mobile/xxl_zones/2001/zone_mode"
+            }
+          }
+        },
+        {
+          "name": "room_iq_sensors",
+          "sensors": [
+            {
+              "id": 5001,
+              "name": "Hallway Thermostat",
+              "icon": {
+                "name": "room_iq_onboard",
+                "modifiers": []
+              },
+              "type": "thermostat",
+              "serial_number": "TEST-SERIAL-1",
+              "weight": 0.5,
+              "temperature": 70,
+              "temperature_valid": true,
+              "humidity": 45,
+              "humidity_valid": true,
+              "has_online": false,
+              "has_battery": false
+            },
+            {
+              "id": 5002,
+              "name": "Bedroom",
+              "icon": {
+                "name": "room_iq_wireless",
+                "modifiers": []
+              },
+              "type": "930",
+              "serial_number": "TEST-SERIAL-2",
+              "weight": 0.5,
+              "temperature": 69,
+              "temperature_valid": true,
+              "humidity": 43,
+              "humidity_valid": true,
+              "has_online": true,
+              "connected": true,
+              "has_battery": true,
+              "battery_level": 59,
+              "battery_low": false,
+              "battery_valid": true
+            }
+          ],
+          "should_show": true,
+          "actions": {
+            "request_current_state": {
+              "href": "https://example.invalid/mobile/xxl_zones/2001/request_current_sensor_state"
+            },
+            "update_active_sensors": {
+              "method": "POST",
+              "href": "https://example.invalid/mobile/xxl_zones/2001/update_active_sensors"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

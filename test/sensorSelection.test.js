@@ -1,0 +1,130 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { SensorSelectionAccessory, SELECTION_DEBOUNCE_MS, SELECTION_SETTLE_MS } = require('../dist/sensorSelectionAccessory');
+const { Characteristic, Service, HapStatusError, HAPStatus, makeAccessory, makeLog } = require('./helpers');
+
+const clone = o => JSON.parse(JSON.stringify(o));
+const roomiq = () => clone(require('./fixtures/xl824-roomiq-heat.json'));
+const sensorsOf = t => t.zones[0].features.find(f => f.name === 'room_iq_sensors').sensors;
+const withWeights = (w1, w2) => { const t = roomiq(); const [a, b] = sensorsOf(t); a.weight = w1; b.weight = w2; return t; };
+
+function build({ fail = false } = {}) {
+  const { logs, log } = makeLog();
+  const clock = { t: 1_000 };
+  const timers = [];
+  const polls = { soon: 0 };
+  const platform = {
+    Service, Characteristic, log, now: () => clock.t,
+    schedule: (fn, ms) => { const timer = { fn, ms, cancelled: false, fired: false }; timers.push(timer); return () => { timer.cancelled = true; }; },
+    requestPollSoon: () => { polls.soon += 1; },
+    api: { hap: { HapStatusError, HAPStatus } },
+  };
+  const calls = [];
+  const nexia = {
+    updateActiveSensors: async (zone, sensors) => { calls.push(sensors); if (fail) throw new Error('HTTP 500'); },
+  };
+  const accessory = makeAccessory('Hallway Thermostat Sensors');
+  const t = roomiq();
+  const acc = new SensorSelectionAccessory(platform, accessory, nexia, t, t.zones[0]);
+  const sw = id => accessory.getServiceById(Service.Switch, `roomiq-${id}`).char(Characteristic.On);
+  const settle = async () => {
+    for (let i = 0; i < 20; i++) {
+      for (const timer of timers) if (!timer.cancelled && !timer.fired) { timer.fired = true; await timer.fn(); }
+      await new Promise(r => setImmediate(r));
+      if (!timers.some(x => !x.cancelled && !x.fired) && !acc.writesPending()) return;
+    }
+    throw new Error('never settled');
+  };
+  const poll = tt => acc.update(tt, tt.zones[0]);
+  return { acc, accessory, sw, calls, logs, clock, timers, polls, settle, poll };
+}
+
+test('selection: one switch per sensor, built-in included, on when its weight is above 0', () => {
+  const h = build();
+  assert.equal(h.sw(5001).getter(), true);
+  assert.equal(h.sw(5002).getter(), true);
+  h.poll(withWeights(0, 1));
+  assert.equal(h.sw(5001).value, false);
+  assert.equal(h.sw(5002).value, true);
+});
+
+test('selection: each switch carries its own ConfiguredName, which the Home app shows (it ignores Name on extra services)', () => {
+  const h = build();
+  const name = id => h.accessory.getServiceById(Service.Switch, `roomiq-${id}`).char(Characteristic.ConfiguredName).value;
+  assert.equal(name(5001), 'Use Hallway Thermostat');
+  assert.equal(name(5002), 'Use Bedroom');
+});
+
+test('selection: turning one off sends the full list with equal weights, after the pause', async () => {
+  const h = build();
+  h.sw(5001).setter(false);
+  assert.equal(h.calls.length, 0, 'nothing sent before the pause');
+  assert.equal(h.timers[0].ms, SELECTION_DEBOUNCE_MS);
+  assert.equal(h.sw(5001).getter(), false, 'the Home app shows the change at once');
+  await h.settle();
+  assert.equal(h.calls.length, 1);
+  const body = h.calls[0];
+  assert.deepEqual(body.map(s => [s.id, s.weight]), [[5001, 0], [5002, 1]]);
+  assert.equal(body[1].name, 'Bedroom', 'other fields are sent back as Nexia gave them');
+});
+
+test('selection: two flips inside the pause are one write; flipping back sends nothing', async () => {
+  const h = build();
+  h.poll(withWeights(1, 0));
+  h.sw(5002).setter(true);
+  h.sw(5001).setter(false);
+  await h.settle();
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(h.calls[0].map(s => s.weight), [0, 1]);
+
+  const g = build();
+  g.sw(5001).setter(false);
+  g.sw(5001).setter(true);
+  await g.settle();
+  assert.equal(g.calls.length, 0);
+});
+
+test('selection: the last sensor that is on cannot be turned off', async () => {
+  const h = build();
+  h.poll(withWeights(0, 1));
+  h.sw(5002).setter(false);
+  await h.settle();
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.sw(5002).value, true, 'switch put back on');
+  assert.match(h.logs.info.join('\n'), /At least one sensor must stay on/);
+});
+
+test('selection: polls that still show the old choice are not shown while Nexia applies it; after that the thermostat wins', async () => {
+  const h = build();
+  h.sw(5001).setter(false);
+  await h.settle();
+  h.poll(withWeights(0.5, 0.5)); // not applied yet
+  assert.equal(h.sw(5001).value, false, 'no flick back');
+  h.poll(withWeights(0, 1));      // applied
+  assert.equal(h.sw(5001).value, false);
+
+  const g = build();
+  g.sw(5001).setter(false);
+  await g.settle();
+  g.clock.t += SELECTION_SETTLE_MS + 1;
+  g.poll(withWeights(0.5, 0.5));
+  assert.equal(g.sw(5001).value, true, 'never applied: show what the thermostat reports');
+  assert.equal(g.logs.warn.length, 1);
+});
+
+test('selection: a failed write puts the switches back and asks for a fresh poll', async () => {
+  const h = build({ fail: true });
+  h.sw(5001).setter(false);
+  await h.settle();
+  assert.equal(h.sw(5001).value, true);
+  assert.equal(h.polls.soon, 1);
+  assert.match(h.logs.error.join('\n'), /Could not change which sensors are used: HTTP 500/);
+});
+
+test('selection: a change still waiting at shutdown is sent', async () => {
+  const h = build();
+  h.sw(5001).setter(false);
+  await h.acc.flushPendingWrites();
+  assert.equal(h.calls.length, 1);
+});

@@ -6,15 +6,19 @@ const mk = (name, statics = {}) => Object.assign(function () {}, { displayName: 
 
 const Characteristic = {
   Manufacturer: mk('Manufacturer'), Model: mk('Model'), SerialNumber: mk('SerialNumber'),
-  FirmwareRevision: mk('FirmwareRevision'), Name: mk('Name'),
+  FirmwareRevision: mk('FirmwareRevision'), Name: mk('Name'), ConfiguredName: mk('ConfiguredName'),
   CurrentHeatingCoolingState: mk('CurrentHeatingCoolingState', { OFF: 0, HEAT: 1, COOL: 2 }),
   TargetHeatingCoolingState: mk('TargetHeatingCoolingState', { OFF: 0, HEAT: 1, COOL: 2, AUTO: 3 }),
   CurrentTemperature: mk('CurrentTemperature'), TargetTemperature: mk('TargetTemperature'),
   TemperatureDisplayUnits: mk('TemperatureDisplayUnits', { CELSIUS: 0, FAHRENHEIT: 1 }),
   CurrentRelativeHumidity: mk('CurrentRelativeHumidity'),
+  On: mk('On'), StatusActive: mk('StatusActive'), BatteryLevel: mk('BatteryLevel'),
+  StatusLowBattery: mk('StatusLowBattery', { BATTERY_LEVEL_NORMAL: 0, BATTERY_LEVEL_LOW: 1 }),
+  ChargingState: mk('ChargingState', { NOT_CHARGING: 0, CHARGING: 1, NOT_CHARGEABLE: 2 }),
 };
 const Service = {
-  AccessoryInformation: mk('AccessoryInformation'), Thermostat: mk('Thermostat'), TemperatureSensor: mk('TemperatureSensor'),
+  AccessoryInformation: mk('AccessoryInformation'), Thermostat: mk('Thermostat'), TemperatureSensor: mk('TemperatureSensor'), Switch: mk('Switch'),
+  HumiditySensor: mk('HumiditySensor'), Battery: mk('Battery'),
 };
 
 class HapStatusError extends Error {
@@ -42,6 +46,8 @@ class FakeService {
     }
     return this.chars.get(c);
   }
+  testCharacteristic(c) { return this.chars.has(c); }
+  addOptionalCharacteristic(c) { this.char(c); }
   setCharacteristic(c, v) { this.char(c).value = v; return this; }
   getCharacteristic(c) { return this.char(c); }
   updateCharacteristic(c, v) { this.char(c).value = v; this.updates.push([c, v]); return this; }
@@ -49,10 +55,16 @@ class FakeService {
 
 function makeAccessory(displayName = 'accessory', UUID = 'uuid') {
   const services = new Map();
+  const subServices = new Map(); // `${type.displayName}:${subtype}` -> service, for services added with a subtype
   return {
-    displayName, UUID, context: {}, services,
+    displayName, UUID, context: {}, services, subServices,
     getService: s => services.get(s),
-    addService: s => { const svc = new FakeService(); services.set(s, svc); return svc; },
+    getServiceById: (s, sub) => subServices.get(`${s.displayName}:${sub}`),
+    addService: (s, name, sub) => {
+      const svc = new FakeService();
+      if (sub !== undefined) subServices.set(`${s.displayName}:${sub}`, svc); else services.set(s, svc);
+      return svc;
+    },
   };
 }
 

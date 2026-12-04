@@ -52,6 +52,18 @@
         "default": true,
         "description": "Expose the thermostat's outdoor temperature reading as a HomeKit temperature sensor."
       },
+      "remoteSensors": {
+        "title": "Remote sensors",
+        "type": "boolean",
+        "default": true,
+        "description": "Expose each RoomIQ remote sensor as a HomeKit temperature sensor (with humidity and battery when it reports them)."
+      },
+      "remoteSensorSelection": {
+        "title": "Remote sensor selection switches",
+        "type": "boolean",
+        "default": false,
+        "description": "Adds a switch per RoomIQ sensor (the thermostat's own included) to choose which sensors the thermostat averages. Turning one on or off changes the thermostat's settings."
+      },
       "appVersion": {
         "title": "X-AppVersion header (asair only)",
         "type": "string",
