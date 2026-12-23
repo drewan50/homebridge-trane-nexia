@@ -1,7 +1,7 @@
 ---
 name: product-designer
 description: HomeKit / Homebridge product owner + UX designer. Use PROACTIVELY at the start of any new accessory, feature, config option, or user-facing change to define who it serves, which HomeKit services and characteristics to expose, how it behaves in the Home app and Siri, the Config UI X form, log and README copy, and acceptance criteria. Does not write application code.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 tools: Read, Write, Edit, Glob, Grep, Bash, WebSearch, WebFetch
 ---
 

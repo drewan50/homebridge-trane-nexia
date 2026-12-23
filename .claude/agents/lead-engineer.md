@@ -1,7 +1,7 @@
 ---
 name: lead-engineer
 description: Lead Homebridge / TypeScript engineer and architect. Use PROACTIVELY after the product section is approved to produce the technical plan, architecture decisions, compatibility and release design, and a sequenced task breakdown; also use to review completed iterations or diffs. Does not write application code.
-model: claude-opus-5-5
+model: claude-opus-5-6
 tools: Read, Write, Edit, Glob, Grep, Bash, WebSearch, WebFetch
 ---
 
