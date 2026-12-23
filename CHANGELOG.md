@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
 Both features in this release were contributed by **Greg Fiumara ([@gfiumara](https://github.com/gfiumara))**, who also tested them on their own XL824. Thank you!
 
 ### Added
