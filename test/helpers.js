@@ -60,6 +60,7 @@ function makeAccessory(displayName = 'accessory', UUID = 'uuid') {
     displayName, UUID, context: {}, services, subServices,
     getService: s => services.get(s),
     getServiceById: (s, sub) => subServices.get(`${s.displayName}:${sub}`),
+    removeService: svc => { for (const m of [services, subServices]) for (const [k, v] of m) if (v === svc) m.delete(k); },
     addService: (s, name, sub) => {
       const svc = new FakeService();
       if (sub !== undefined) subServices.set(`${s.displayName}:${sub}`, svc); else services.set(s, svc);

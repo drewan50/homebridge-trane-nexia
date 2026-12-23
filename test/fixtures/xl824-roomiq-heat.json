@@ -1,5 +1,5 @@
 {
-  "_note": "Sanitized from the owner's real XL824 (2026-12-04): the room_iq_sensors feature, sensor fields and values are real; IDs, serials and hrefs are fake. Rest of the thermostat follows xl824-cool.json, set to HEAT as the real one was.",
+  "_note": "Sanitized from the real XL824 of the contributor, Greg Fiumara (@gfiumara) (2026-12-04): the room_iq_sensors feature, sensor fields and values are real; IDs, serials and hrefs are fake. Rest of the thermostat follows xl824-cool.json, set to HEAT as the real one was.",
   "id": 1002,
   "name": "Test Thermostat",
   "type": "xl824",

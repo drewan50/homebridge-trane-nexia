@@ -1,3 +1,4 @@
+// Contributed by Greg Fiumara (@gfiumara), PR #7.
 // RoomIQ remote sensors, read from a zone's `room_iq_sensors` feature. Pure functions, no Homebridge imports.
 //
 // Real XL824 payload (sanitized, 2026-12-04): the feature holds `sensors[]`, one entry per sensor, including the

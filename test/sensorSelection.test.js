@@ -2,14 +2,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { SensorSelectionAccessory, SELECTION_DEBOUNCE_MS, SELECTION_SETTLE_MS } = require('../dist/sensorSelectionAccessory');
-const { Characteristic, Service, HapStatusError, HAPStatus, makeAccessory, makeLog } = require('./helpers');
+const { Characteristic, Service, HapStatusError, HAPStatus, makeAccessory, makeLog, isCommFailure } = require('./helpers');
 
 const clone = o => JSON.parse(JSON.stringify(o));
 const roomiq = () => clone(require('./fixtures/xl824-roomiq-heat.json'));
 const sensorsOf = t => t.zones[0].features.find(f => f.name === 'room_iq_sensors').sensors;
 const withWeights = (w1, w2) => { const t = roomiq(); const [a, b] = sensorsOf(t); a.weight = w1; b.weight = w2; return t; };
 
-function build({ fail = false } = {}) {
+function build({ fail = false, gate, start, accessory = makeAccessory('Hallway Thermostat Sensors') } = {}) {
   const { logs, log } = makeLog();
   const clock = { t: 1_000 };
   const timers = [];
@@ -22,12 +22,13 @@ function build({ fail = false } = {}) {
   };
   const calls = [];
   const nexia = {
-    updateActiveSensors: async (zone, sensors) => { calls.push(sensors); if (fail) throw new Error('HTTP 500'); },
+    updateActiveSensors: async (zone, sensors) => { calls.push(sensors); if (gate) await gate; if (fail) throw new Error('HTTP 500'); },
   };
-  const accessory = makeAccessory('Hallway Thermostat Sensors');
-  const t = roomiq();
+  const t = start ?? roomiq();
   const acc = new SensorSelectionAccessory(platform, accessory, nexia, t, t.zones[0]);
   const sw = id => accessory.getServiceById(Service.Switch, `roomiq-${id}`).char(Characteristic.On);
+  // Start the timers that are due without waiting for them, to hold a write in flight.
+  const fire = () => { for (const timer of timers) if (!timer.cancelled && !timer.fired) { timer.fired = true; timer.fn(); } };
   const settle = async () => {
     for (let i = 0; i < 20; i++) {
       for (const timer of timers) if (!timer.cancelled && !timer.fired) { timer.fired = true; await timer.fn(); }
@@ -37,7 +38,7 @@ function build({ fail = false } = {}) {
     throw new Error('never settled');
   };
   const poll = tt => acc.update(tt, tt.zones[0]);
-  return { acc, accessory, sw, calls, logs, clock, timers, polls, settle, poll };
+  return { acc, accessory, sw, calls, logs, clock, timers, polls, fire, settle, poll };
 }
 
 test('selection: one switch per sensor, built-in included, on when its weight is above 0', () => {
@@ -127,4 +128,114 @@ test('selection: a change still waiting at shutdown is sent', async () => {
   h.sw(5001).setter(false);
   await h.acc.flushPendingWrites();
   assert.equal(h.calls.length, 1);
+});
+
+// ---- Fixes made while reviewing PR #8 ----
+
+const three = () => {
+  const t = roomiq();
+  const list = sensorsOf(t);
+  list.push({ ...list[1], id: 5003, name: 'Office' });
+  list.forEach(s => { s.weight = 1 / 3; });
+  return t;
+};
+const weightsSent = body => body.map(s => [s.id, s.weight]);
+
+test('selection: swapping the only sensor works whichever switch HomeKit writes first', async () => {
+  const h = build();
+  h.poll(withWeights(1, 0));
+  h.sw(5001).setter(false); // a "Bedroom only" scene: the off can arrive before the on
+  h.sw(5002).setter(true);
+  await h.settle();
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(weightsSent(h.calls[0]), [[5001, 0], [5002, 1]]);
+});
+
+test('selection: a flip made while a change is being sent builds on that change', async () => {
+  let release;
+  const h = build({ start: three(), gate: new Promise(r => { release = r; }) });
+  h.sw(5001).setter(false);
+  h.fire(); // the first write is now in flight
+  assert.equal(h.sw(5001).getter(), false, 'the switch does not jump back while sending');
+  h.sw(5002).setter(false);
+  release();
+  await h.settle();
+  assert.equal(h.calls.length, 2);
+  assert.deepEqual(weightsSent(h.calls[1]), [[5001, 0], [5002, 0], [5003, 1]]);
+});
+
+test('selection: a failed change also drops the flips queued behind it', async () => {
+  let release;
+  const h = build({ start: three(), fail: true, gate: new Promise(r => { release = r; }) });
+  h.sw(5001).setter(false);
+  h.fire();
+  h.sw(5002).setter(false);
+  release();
+  await h.settle();
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual([h.sw(5001).value, h.sw(5002).value, h.sw(5003).value], [true, true, true]);
+});
+
+test('selection: a flip still waiting behind a change in flight is sent at shutdown', async () => {
+  let release;
+  const h = build({ start: three(), gate: new Promise(r => { release = r; }) });
+  h.sw(5001).setter(false);
+  h.fire();
+  h.sw(5002).setter(false);
+  const flushed = h.acc.flushPendingWrites();
+  release();
+  await flushed;
+  assert.equal(h.calls.length, 2);
+});
+
+test('selection: a sensor the thermostat no longer lists reads off and is never written', async () => {
+  const h = build();
+  const gone = roomiq();
+  sensorsOf(gone).pop();
+  sensorsOf(gone)[0].weight = 1;
+  h.poll(gone);
+  assert.equal(h.sw(5002).getter(), false);
+  h.sw(5002).setter(true);
+  h.sw(5001).setter(false); // would leave no real sensor on
+  await h.settle();
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.sw(5001).value, true);
+});
+
+test('selection: a removed sensor\'s switch is kept through brief gaps, then removed', () => {
+  const h = build();
+  const gone = roomiq();
+  sensorsOf(gone).pop();
+  const has = () => h.accessory.getServiceById(Service.Switch, 'roomiq-5002') !== undefined;
+  h.poll(gone);
+  h.clock.t += 6 * 60_000; h.poll(gone);
+  assert.ok(has(), 'two polls are not enough');
+  h.poll(gone);
+  assert.ok(!has());
+});
+
+test('selection: a switch restored from the cache for a sensor that is gone is still handled', () => {
+  const first = build();
+  const gone = roomiq();
+  sensorsOf(gone).pop();
+  const again = build({ start: gone, accessory: first.accessory });
+  assert.equal(again.sw(5002).getter(), false);
+  for (let i = 0; i < 3; i++) { again.poll(gone); again.clock.t += 3 * 60_000; }
+  assert.equal(again.accessory.getServiceById(Service.Switch, 'roomiq-5002'), undefined);
+});
+
+test('selection: unknown weights are No Response, never Off, and nothing is written', async () => {
+  const unknown = roomiq();
+  sensorsOf(unknown).forEach(s => { delete s.weight; });
+  const h = build({ start: unknown });
+  assert.throws(() => h.sw(5001).getter(), isCommFailure);
+  assert.throws(() => h.sw(5001).setter(false), isCommFailure);
+  await h.settle();
+  assert.equal(h.calls.length, 0);
+
+  const half = roomiq();
+  delete sensorsOf(half)[1].weight;
+  const g = build();
+  g.poll(half);
+  assert.equal(g.sw(5002).getter(), true, 'a partial report keeps the last known choice');
 });

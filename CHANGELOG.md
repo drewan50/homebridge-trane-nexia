@@ -6,9 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Both features in this release were contributed by **Greg Fiumara ([@gfiumara](https://github.com/gfiumara))**, who also tested them on their own XL824. Thank you!
+
 ### Added
 
-- RoomIQ remote sensors: each wireless sensor on a thermostat is now its own HomeKit accessory with a temperature sensor, plus humidity and battery level / low battery when the sensor reports them. The thermostat's built-in sensor is not duplicated. Readings come from the existing poll, so no extra requests are made to Nexia. A reading Nexia marks as invalid keeps the last good value (or shows "No Response" if there never was one). Turn it off with the new `remoteSensors` option (default on). - Optional switches to choose which RoomIQ sensors the thermostat averages (`remoteSensorSelection`, default off). One "<Thermostat> Sensors" accessory per zone, with a switch per sensor including the thermostat's own. Chosen sensors are weighted equally, as in the Nexia app; at least one always stays on; flips within 5 seconds are sent as one change, and a failed change puts the switches back.
+- RoomIQ remote sensors: each wireless sensor on a thermostat is now its own HomeKit accessory with a temperature sensor, plus humidity and battery level / low battery when the sensor reports them. The thermostat's built-in sensor is not duplicated. Readings come from the existing poll, so no extra requests are made to Nexia. A reading Nexia marks as invalid keeps the last good value (or shows "No Response" if there never was one). On by default, so thermostats with wireless sensors gain these accessories on upgrade; turn it off with the new `remoteSensors` option. Contributed by [@gfiumara](https://github.com/gfiumara) in [#7](https://github.com/drewan50/homebridge-trane-nexia/pull/7).
+- Optional switches to choose which RoomIQ sensors the thermostat averages (`remoteSensorSelection`, default off). One "<Thermostat> Sensors" accessory per zone, with a switch per sensor including the thermostat's own. Chosen sensors are weighted equally, as in the Nexia app, and at least one always stays on. Flips within 5 seconds are sent as one change, and a failed change puts the switches back. Until Nexia says which sensors are used, the switches show "No Response". Tested on a real XL824 with one wireless sensor; a zone with three or more sensors, and a real Nexia failure on this change, are untested. Contributed by [@gfiumara](https://github.com/gfiumara) in [#8](https://github.com/drewan50/homebridge-trane-nexia/pull/8).
 
 ## [1.1.4] - 2026-11-25
 

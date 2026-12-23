@@ -1,3 +1,4 @@
+// RoomIQ remote sensors, contributed by Greg Fiumara (@gfiumara), PR #7.
 import type { PlatformAccessory, Service } from 'homebridge';
 import type { Thermostat, Zone } from './nexia/types';
 import type { RoomIqSensor } from './nexia/roomIq';
@@ -43,6 +44,10 @@ export class RemoteSensorAccessory {
       .setProps({ minValue: -50, maxValue: 60, minStep: 0.1 })
       .onGet(() => this.currentTempC());
 
+    // A humidity service restored from the cache must answer even if this poll has no valid reading.
+    const cachedHumidity = accessory.getService(Service.HumiditySensor);
+    if (cachedHumidity) this.wireHumidity(cachedHumidity);
+
     this.apply();
   }
 
@@ -73,12 +78,8 @@ export class RemoteSensorAccessory {
     // service would change the accessory under the user's automations).
     if (this.sensor.humidity !== null) {
       this.lastHumidity = this.sensor.humidity;
-      if (!this.humidityService) {
-        this.humidityService = this.accessory.getService(Service.HumiditySensor) || this.accessory.addService(Service.HumiditySensor);
-        this.humidityService.setCharacteristic(Characteristic.Name, `${this.sensor.name} Humidity`);
-        this.humidityService.getCharacteristic(Characteristic.CurrentRelativeHumidity).onGet(() => this.currentHumidity());
-      }
-      this.humidityService.updateCharacteristic(Characteristic.CurrentRelativeHumidity, this.sensor.humidity);
+      const service = this.humidityService ?? this.wireHumidity(this.accessory.addService(Service.HumiditySensor));
+      service.updateCharacteristic(Characteristic.CurrentRelativeHumidity, this.sensor.humidity);
     }
 
     if (this.sensor.batteryLevel !== undefined || this.sensor.batteryLow !== undefined) {
@@ -97,6 +98,14 @@ export class RemoteSensorAccessory {
         this.temperatureService.updateCharacteristic(Characteristic.StatusLowBattery, low);
       }
     }
+  }
+
+  private wireHumidity(service: Service): Service {
+    const { Characteristic } = this.platform;
+    service.setCharacteristic(Characteristic.Name, `${this.sensor.name} Humidity`);
+    service.getCharacteristic(Characteristic.CurrentRelativeHumidity).onGet(() => this.currentHumidity());
+    this.humidityService = service;
+    return service;
   }
 
   private noResponse(): never {

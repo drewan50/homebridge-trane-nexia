@@ -7,7 +7,7 @@ import type {
   PlatformConfig,
   Service,
 } from 'homebridge';
-import { BRANDS, MAX_BACKOFF_MS, MAX_POLL_SECONDS, MIN_POLL_SECONDS, PLATFORM_NAME, PLUGIN_NAME, nextPollDelayMs, normalizePollSeconds, type BrandName } from './settings';
+import { BRANDS, MAX_BACKOFF_MS, MAX_POLL_SECONDS, MIN_POLL_SECONDS, PLATFORM_NAME, PLUGIN_NAME, STALE_AFTER_MS, STALE_AFTER_POLLS, nextPollDelayMs, normalizePollSeconds, type BrandName } from './settings';
 import { NexiaClient, NexiaHttpError, type NexiaClientOptions } from './nexia/client';
 import { ThermostatAccessory } from './thermostatAccessory';
 import { OutdoorSensorAccessory } from './outdoorSensorAccessory';
@@ -16,8 +16,6 @@ import { SensorSelectionAccessory } from './sensorSelectionAccessory';
 import { thermostatRemoteSensors, zoneRoomIqSensors } from './nexia/roomIq';
 
 const MAX_BACKOFF_MINUTES = MAX_BACKOFF_MS / 60000;
-const STALE_AFTER_POLLS = 3;
-const STALE_AFTER_MS = 5 * 60 * 1000;
 
 export class TraneNexiaPlatform implements DynamicPlatformPlugin {
   public readonly Service: typeof Service;
@@ -249,9 +247,11 @@ export class TraneNexiaPlatform implements DynamicPlatformPlugin {
       for (const t of house.items) {
         for (const z of t.zones ?? []) {
           const feature = z.features?.find(f => f?.name === 'room_iq_sensors');
-          if (!feature?.actions?.update_active_sensors || zoneRoomIqSensors(z).length < 2) continue;
+          const eligible = !!feature?.actions?.update_active_sensors && zoneRoomIqSensors(z).length >= 2;
           const uuid = this.api.hap.uuid.generate(`trane-nexia:v2:${house.id}:${t.id}:${z.id}:sensor-selection`);
-          seen.add(uuid);
+          if (eligible) seen.add(uuid);
+          // An accessory that no longer qualifies still follows the thermostat until the stale rule removes it.
+          else if (!this.accessories.some(a => a.UUID === uuid)) continue;
           let accessory = this.accessories.find(a => a.UUID === uuid);
           if (!accessory) {
             const base = (z.name && z.name.trim() && z.name !== 'NativeZone' ? z.name.trim() : '') || (t.name && t.name.trim()) || `Thermostat ${t.id}-${z.id}`;

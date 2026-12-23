@@ -212,17 +212,20 @@ If a thermostat has wireless RoomIQ sensors, each one gets its own accessory, na
 | Humidity Sensor `CurrentRelativeHumidity` | `humidity`, only when the sensor reports a valid one |
 | Battery `BatteryLevel` / `StatusLowBattery` | `battery_level` / `battery_low`, only for sensors with a battery |
 
-The thermostat's own built-in sensor is not added separately: the thermostat tile already shows the zone temperature, which is the average of the sensors selected in the Nexia app. Sensor readings come from the regular poll, so this adds no requests to Nexia. Disable these accessories with `"remoteSensors": false`.
+The thermostat's own built-in sensor is not added separately: the thermostat tile already shows the zone temperature, which is the average of the sensors selected in the Nexia app. Sensor readings come from the regular poll, so this adds no requests to Nexia. Choose which sensors count toward the average in the Nexia app, or with the optional switches below. Disable these accessories with `"remoteSensors": false`.
 
 #### Choosing which sensors the thermostat uses (optional)
 
 With `"remoteSensorSelection": true`, each zone with two or more RoomIQ sensors also gets a "<Thermostat> Sensors" accessory with one switch per sensor, the thermostat's built-in sensor included ("Use Hallway Thermostat", "Use Bedroom"). A switch that is on means that sensor counts toward the temperature the thermostat controls to; the chosen sensors are weighted equally, as in the Nexia app. Use them in scenes and automations, for example "Bedroom only" at night.
 
 - Flips are collected for 5 seconds, then sent as one change (`update_active_sensors`).
-- The last switch that is on can't be turned off: the thermostat needs at least one sensor.
+- The thermostat needs at least one sensor. If a change would turn every switch off, nothing is sent and the switches go back. This is checked after the 5 seconds, so a scene can swap one sensor for another in either order.
 - Nexia applies the change in the background; the switches keep showing the new choice for up to 90 seconds while it does. If a change fails, the switches go back to what the thermostat reports and the error is logged.
 - Changing the sensors changes the temperature the thermostat sees, so it can start or stop heating or cooling right away.
+- Until Nexia says which sensors are used, the switches show "No Response". A sensor removed from the thermostat shows off, and its switch is removed after it has been missing for several minutes.
+- Tested on a real XL824 with one wireless sensor. Zones with three or more sensors are untested.
 
+Remote sensor support and the selection switches were contributed by [Greg Fiumara (@gfiumara)](https://github.com/gfiumara).
 
 ### Writing setpoints
 
@@ -354,6 +357,10 @@ config.schema.json         — Homebridge Config UI X form schema
 ## Disclaimer
 
 This project is not affiliated with, endorsed by, or sponsored by Trane Technologies, American Standard, or Nexia. "Trane", "American Standard", and "Nexia" are trademarks of their respective owners, used here only to describe compatibility. The plugin talks to the same cloud API the official mobile apps use; use at your own risk.
+
+## Credits
+
+- [Greg Fiumara (@gfiumara)](https://github.com/gfiumara): RoomIQ remote sensors ([#7](https://github.com/drewan50/homebridge-trane-nexia/pull/7)) and sensor selection switches ([#8](https://github.com/drewan50/homebridge-trane-nexia/pull/8)).
 
 ## License
 

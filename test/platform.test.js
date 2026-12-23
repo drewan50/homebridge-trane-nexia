@@ -337,3 +337,15 @@ test('sensor selection: off by default; with remoteSensorSelection one accessory
   const sel = h.registered.filter(a => /Sensors$/.test(a.displayName));
   assert.deepEqual(sel.map(a => [a.displayName, a.UUID]), [['Test Thermostat Sensors', 'uuid(trane-nexia:v2:777:1002:2001:sensor-selection)']]);
 });
+
+test('sensor selection: when only one sensor is left, the switches still follow the thermostat', async () => {
+  const h = buildPlatform({ remoteSensorSelection: true });
+  h.setHouse(roomiqHouse());
+  await h.poll();
+  const sel = h.registered.find(a => /Sensors$/.test(a.displayName));
+  const one = roomiqHouse();
+  one.items[0].zones[0].features.find(f => f.name === 'room_iq_sensors').sensors.pop();
+  h.setHouse(one);
+  await h.poll();
+  assert.equal(sel.getServiceById(Service.Switch, 'roomiq-5002').getCharacteristic(Characteristic.On).getter(), false);
+});

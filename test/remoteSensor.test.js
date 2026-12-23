@@ -85,3 +85,14 @@ test('accessory: a Celsius thermostat is not converted', () => {
   sensorsOf(t)[1].temperature = 21.5;
   assert.equal(build(t).temp().getter(), 21.5);
 });
+
+test('accessory: a cached humidity service with no valid reading is No Response, not the old value', () => {
+  const first = build();
+  const t = roomiq();
+  sensorsOf(t)[1].humidity_valid = false;
+  const { log } = makeLog();
+  const platform = { Service, Characteristic, log, api: { hap: { HapStatusError, HAPStatus } } };
+  const { zone, sensor } = thermostatRemoteSensors(t)[0];
+  new RemoteSensorAccessory(platform, first.accessory, t, zone, sensor); // a restart with the cached accessory
+  assert.throws(() => first.svc(Service.HumiditySensor).char(Characteristic.CurrentRelativeHumidity).getter(), isCommFailure);
+});
