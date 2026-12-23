@@ -18,6 +18,8 @@ export class RemoteSensorAccessory {
   private scale: 'f' | 'c';
   private lastTempC: number | undefined;
   private lastHumidity: number | undefined;
+  private lastBatteryLevel: number | undefined;
+  private lastBatteryLow: boolean | undefined;
 
   constructor(
     private readonly platform: TraneNexiaPlatform,
@@ -47,6 +49,9 @@ export class RemoteSensorAccessory {
     // A humidity service restored from the cache must answer even if this poll has no valid reading.
     const cachedHumidity = accessory.getService(Service.HumiditySensor);
     if (cachedHumidity) this.wireHumidity(cachedHumidity);
+
+    const cachedBattery = accessory.getService(Service.Battery);
+    if (cachedBattery) this.wireBattery(cachedBattery);
 
     this.apply();
   }
@@ -83,18 +88,15 @@ export class RemoteSensorAccessory {
     }
 
     if (this.sensor.batteryLevel !== undefined || this.sensor.batteryLow !== undefined) {
-      if (!this.batteryService) {
-        this.batteryService = this.accessory.getService(Service.Battery) || this.accessory.addService(Service.Battery);
-        this.batteryService.setCharacteristic(Characteristic.ChargingState, Characteristic.ChargingState.NOT_CHARGEABLE);
-      }
+      const service = this.batteryService ?? this.wireBattery(this.accessory.addService(Service.Battery));
       if (this.sensor.batteryLevel !== undefined) {
-        this.batteryService.updateCharacteristic(Characteristic.BatteryLevel, this.sensor.batteryLevel);
+        this.lastBatteryLevel = this.sensor.batteryLevel;
+        service.updateCharacteristic(Characteristic.BatteryLevel, this.sensor.batteryLevel);
       }
       if (this.sensor.batteryLow !== undefined) {
-        const low = this.sensor.batteryLow
-          ? Characteristic.StatusLowBattery.BATTERY_LEVEL_LOW
-          : Characteristic.StatusLowBattery.BATTERY_LEVEL_NORMAL;
-        this.batteryService.updateCharacteristic(Characteristic.StatusLowBattery, low);
+        const low = this.lowStatus(this.sensor.batteryLow);
+        this.lastBatteryLow = this.sensor.batteryLow;
+        service.updateCharacteristic(Characteristic.StatusLowBattery, low);
         this.temperatureService.updateCharacteristic(Characteristic.StatusLowBattery, low);
       }
     }
@@ -105,6 +107,21 @@ export class RemoteSensorAccessory {
     service.setCharacteristic(Characteristic.Name, `${this.sensor.name} Humidity`);
     service.getCharacteristic(Characteristic.CurrentRelativeHumidity).onGet(() => this.currentHumidity());
     this.humidityService = service;
+    return service;
+  }
+
+  private lowStatus(low: boolean): number {
+    const { StatusLowBattery } = this.platform.Characteristic;
+    return low ? StatusLowBattery.BATTERY_LEVEL_LOW : StatusLowBattery.BATTERY_LEVEL_NORMAL;
+  }
+
+  private wireBattery(service: Service): Service {
+    const { Characteristic } = this.platform;
+    service.setCharacteristic(Characteristic.ChargingState, Characteristic.ChargingState.NOT_CHARGEABLE);
+    service.getCharacteristic(Characteristic.BatteryLevel).onGet(() => this.lastBatteryLevel ?? this.noResponse());
+    service.getCharacteristic(Characteristic.StatusLowBattery)
+      .onGet(() => this.lowStatus(this.lastBatteryLow ?? this.noResponse()));
+    this.batteryService = service;
     return service;
   }
 

@@ -121,9 +121,9 @@ export class NexiaClient {
     if (this.options.debug) this.options.log?.info('[nexia]', ...args);
   }
 
-  private async request<T>(method: Method, pathOrUrl: string, body?: unknown): Promise<T> {
+  private async request<T>(method: Method, pathOrUrl: string, body?: unknown, logBody: unknown = body): Promise<T> {
     const url = this.url(pathOrUrl);
-    this.log(method, url, body ?? '');
+    this.log(method, url, logBody ?? '');
     const timeoutMs = this.options.timeoutMs ?? REQUEST_TIMEOUT_MS;
     let res: Response;
     let text: string;
@@ -212,15 +212,17 @@ export class NexiaClient {
   async updateActiveSensors(zone: Zone, sensors: unknown[]): Promise<void> {
     const action = this.findAction(zone, 'room_iq_sensors', ['update_active_sensors']);
     if (!action) throw new Error(`zone ${zone.id} does not advertise update_active_sensors`);
-    await this.send(action, { updated_sensors: sensors });
+    // Sensor names and serial numbers stay out of the debug log.
+    const brief = sensors.map(s => { const { id, weight } = s as { id?: unknown; weight?: unknown }; return { id, weight }; });
+    await this.send(action, { updated_sensors: sensors }, { updated_sensors: brief });
   }
 
   async runMode(zone: Zone, mode: 'permanent_hold' | 'run_schedule', thermostatId?: number): Promise<void> {
     await this.request<unknown>('POST', this.zonePath(zone, thermostatId, 'run_mode'), { value: mode });
   }
 
-  private async send(action: Action, body: unknown): Promise<void> {
-    await this.request<unknown>(action.method, action.href, body);
+  private async send(action: Action, body: unknown, logBody?: unknown): Promise<void> {
+    await this.request<unknown>(action.method, action.href, body, logBody);
   }
 
   private findAction(zone: Zone, featureName: string, names: string[]): Action | undefined {

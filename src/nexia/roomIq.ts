@@ -14,6 +14,9 @@ export interface RoomIqSensor {
   name: string;
   type: string;
   builtIn: boolean;
+  /** A separate wireless sensor. Only those report `has_online: true`; the thermostat's own sensor and a zone's
+   *  hardwired one (types "940" and "wired" on zoned XL1050 systems) report false. */
+  wireless: boolean;
   /** In the thermostat's own scale, or null when Nexia says the reading is not valid. */
   temperature: number | null;
   /** 0-100, or null when the sensor has none or it is not valid. */
@@ -38,9 +41,12 @@ export function parseRoomIqSensor(raw: unknown): RoomIqSensor | undefined {
   if (id === null) return undefined;
   const type = typeof s.type === 'string' ? s.type : '';
   const name = typeof s.name === 'string' && s.name.trim() ? s.name.trim() : `Sensor ${id}`;
+  const connected = s.has_online === false ? undefined : bool(s.connected);
   // A `_valid` flag that is explicitly false means "don't trust the number"; a missing flag is taken as valid.
-  const temperature = s.temperature_valid === false ? null : finiteOrNull(s.temperature);
-  const rawHumidity = s.humidity_valid === false ? null : finiteOrNull(s.humidity);
+  // A disconnected sensor's numbers are whatever it last sent, so they are not taken as current either.
+  const stale = connected === false;
+  const temperature = stale || s.temperature_valid === false ? null : finiteOrNull(s.temperature);
+  const rawHumidity = stale || s.humidity_valid === false ? null : finiteOrNull(s.humidity);
   const humidity = rawHumidity !== null && rawHumidity >= 0 && rawHumidity <= 100 ? rawHumidity : null;
   const hasBattery = s.has_battery === true;
   const batteryValid = hasBattery && s.battery_valid !== false;
@@ -50,9 +56,10 @@ export function parseRoomIqSensor(raw: unknown): RoomIqSensor | undefined {
     name,
     type,
     builtIn: type.toLowerCase() === 'thermostat',
+    wireless: s.has_online === true,
     temperature,
     humidity,
-    connected: s.has_online === false ? undefined : bool(s.connected),
+    connected,
     batteryLevel: level !== null ? Math.min(100, Math.max(0, Math.round(level))) : undefined,
     batteryLow: batteryValid ? bool(s.battery_low) : undefined,
     weight: finiteOrNull(s.weight) ?? undefined,
@@ -67,14 +74,14 @@ export function zoneRoomIqSensors(zone: Zone): RoomIqSensor[] {
 }
 
 /** Every remote sensor on a thermostat, each once (a sensor can be listed under more than one zone), with the
- *  zone it was first found in. The thermostat's built-in sensor is left out: its reading is already part of the
- *  thermostat tile. */
+ *  zone it was first found in. The thermostat's own and hardwired zone sensors are left out: their readings are
+ *  already part of the thermostat tiles. */
 export function thermostatRemoteSensors(thermostat: Thermostat): Array<{ zone: Zone; sensor: RoomIqSensor }> {
   const seen = new Set<number>();
   const out: Array<{ zone: Zone; sensor: RoomIqSensor }> = [];
   for (const zone of thermostat.zones ?? []) {
     for (const sensor of zoneRoomIqSensors(zone)) {
-      if (sensor.builtIn || seen.has(sensor.id)) continue;
+      if (!sensor.wireless || seen.has(sensor.id)) continue;
       seen.add(sensor.id);
       out.push({ zone, sensor });
     }

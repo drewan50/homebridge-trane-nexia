@@ -12,6 +12,7 @@ const sensorsOf = t => t.zones[0].features.find(f => f.name === 'room_iq_sensors
 test('roomiq: parses the real payload shape, built-in and wireless', () => {
   const [builtIn, bedroom] = zoneRoomIqSensors(roomiq().zones[0]);
   assert.equal(builtIn.builtIn, true);
+  assert.equal(builtIn.wireless, false);
   assert.equal(builtIn.connected, undefined, 'built-in reports has_online: false');
   assert.equal(builtIn.batteryLevel, undefined);
   assert.deepEqual(
@@ -95,4 +96,38 @@ test('accessory: a cached humidity service with no valid reading is No Response,
   const { zone, sensor } = thermostatRemoteSensors(t)[0];
   new RemoteSensorAccessory(platform, first.accessory, t, zone, sensor); // a restart with the cached accessory
   assert.throws(() => first.svc(Service.HumiditySensor).char(Characteristic.CurrentRelativeHumidity).getter(), isCommFailure);
+});
+
+// ---- Fixes made after the review of the combined branch ----
+
+test('roomiq: a zone\'s own hardwired sensor (XL1050 types 940 and wired) is not a remote sensor', () => {
+  const t = roomiq();
+  const [builtIn] = sensorsOf(t);
+  t.zones = ['940', 'wired'].map((type, i) => {
+    const zone = clone(t.zones[0]);
+    zone.id = 3000 + i;
+    zone.features.find(f => f.name === 'room_iq_sensors').sensors = [{ ...builtIn, id: 7000 + i, type, name: 'Zone sensor' }];
+    return zone;
+  });
+  assert.deepEqual(thermostatRemoteSensors(t), []);
+});
+
+test('roomiq: a disconnected sensor\'s reading is not taken as current', () => {
+  const t = roomiq();
+  sensorsOf(t)[1].connected = false;
+  const s = thermostatRemoteSensors(t)[0].sensor;
+  assert.equal(s.temperature, null);
+  assert.equal(s.humidity, null);
+});
+
+test('accessory: a cached battery service with no valid reading is No Response, not the old level', () => {
+  const first = build();
+  const t = roomiq();
+  sensorsOf(t)[1].battery_valid = false;
+  const { log } = makeLog();
+  const platform = { Service, Characteristic, log, api: { hap: { HapStatusError, HAPStatus } } };
+  const { zone, sensor } = thermostatRemoteSensors(t)[0];
+  new RemoteSensorAccessory(platform, first.accessory, t, zone, sensor);
+  assert.throws(() => first.svc(Service.Battery).char(Characteristic.BatteryLevel).getter(), isCommFailure);
+  assert.throws(() => first.svc(Service.Battery).char(Characteristic.StatusLowBattery).getter(), isCommFailure);
 });

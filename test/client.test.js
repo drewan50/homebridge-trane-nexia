@@ -221,3 +221,13 @@ test('updateActiveSensors posts the sensor list to the advertised action, on the
     assert.equal(calls.length, 0, 'never guesses a URL for a write');
   });
 });
+
+test('updateActiveSensors: debug output carries ids and weights, never names or serial numbers', async () => {
+  const lines = [];
+  await withFetch(() => json({}), async () => {
+    const z = zone([{ name: 'room_iq_sensors', actions: { update_active_sensors: act('https://www.tranehome.com/mobile/xxl_zones/9/update_active_sensors', 'POST') } }]);
+    await client({ debug: true, log: { info: (...a) => lines.push(JSON.stringify(a)) } }).updateActiveSensors(z, [{ id: 1, weight: 1, name: 'Nursery', serial_number: 'SER123' }]);
+  });
+  assert.match(lines.join(), /updated_sensors/);
+  assert.doesNotMatch(lines.join(), /Nursery|SER123/);
+});

@@ -212,15 +212,15 @@ If a thermostat has wireless RoomIQ sensors, each one gets its own accessory, na
 | Humidity Sensor `CurrentRelativeHumidity` | `humidity`, only when the sensor reports a valid one |
 | Battery `BatteryLevel` / `StatusLowBattery` | `battery_level` / `battery_low`, only for sensors with a battery |
 
-The thermostat's own built-in sensor is not added separately: the thermostat tile already shows the zone temperature, which is the average of the sensors selected in the Nexia app. Sensor readings come from the regular poll, so this adds no requests to Nexia. Choose which sensors count toward the average in the Nexia app, or with the optional switches below. Disable these accessories with `"remoteSensors": false`.
+A thermostat's own sensor and hardwired zone sensors are not added separately: the thermostat tile already shows the zone temperature, which is the average of the sensors selected in the Nexia app. Sensor readings come from the regular poll, so this adds no requests to Nexia. The plugin does not ask the thermostat to refresh them, so they can lag behind the room; keep that in mind for automations. Choose which sensors count toward the average in the Nexia app, or with the optional switches below. Disable these accessories with `"remoteSensors": false`.
 
 #### Choosing which sensors the thermostat uses (optional)
 
-With `"remoteSensorSelection": true`, each zone with two or more RoomIQ sensors also gets a "<Thermostat> Sensors" accessory with one switch per sensor, the thermostat's built-in sensor included ("Use Hallway Thermostat", "Use Bedroom"). A switch that is on means that sensor counts toward the temperature the thermostat controls to; the chosen sensors are weighted equally, as in the Nexia app. Use them in scenes and automations, for example "Bedroom only" at night.
+With `"remoteSensorSelection": true`, each zone with two or more RoomIQ sensors also gets a "<Thermostat> Sensors" accessory (on zoned systems, "<Zone> Sensors") with one switch per sensor, the thermostat's built-in sensor included ("Use Hallway Thermostat", "Use Bedroom"). A switch that is on means that sensor counts toward the temperature the thermostat controls to; the chosen sensors are weighted equally, as in the Nexia app. Use them in scenes and automations, for example "Bedroom only" at night.
 
 - Flips are collected for 5 seconds, then sent as one change (`update_active_sensors`).
 - The thermostat needs at least one sensor. If a change would turn every switch off, nothing is sent and the switches go back. This is checked after the 5 seconds, so a scene can swap one sensor for another in either order.
-- Nexia applies the change in the background; the switches keep showing the new choice for up to 90 seconds while it does. If a change fails, the switches go back to what the thermostat reports and the error is logged.
+- Nexia applies the change in the background; the switches keep showing the new choice while it does, until the first successful update after 90 seconds at the latest. If a change fails, the switches go back to what the thermostat reports and the error is logged.
 - Changing the sensors changes the temperature the thermostat sees, so it can start or stop heating or cooling right away.
 - Until Nexia says which sensors are used, the switches show "No Response". A sensor removed from the thermostat shows off, and its switch is removed after it has been missing for several minutes.
 - Tested on a real XL824 with one wireless sensor. Zones with three or more sensors are untested.
@@ -339,11 +339,15 @@ src/
   index.ts                 — Homebridge plugin entry point
   platform.ts              — DynamicPlatformPlugin: discovery, polling, accessory lifecycle
   thermostatAccessory.ts   — HomeKit Thermostat service mapping and set handlers
+  outdoorSensorAccessory.ts — Outdoor temperature sensor
+  remoteSensorAccessory.ts — RoomIQ remote sensor accessory
+  sensorSelectionAccessory.ts — Switches choosing which RoomIQ sensors are used
   settings.ts              — Brand URLs, platform name constants
   nexia/
     client.ts              — HTTP client: activate, getHouse, setZoneMode, setSetpoints
     types.ts               — TypeScript interfaces for Nexia API responses
     zoneState.ts           — Pure functions: which mode a zone is in and what it is doing (tested)
+    roomIq.ts              — Pure functions: reading RoomIQ sensor data
 test/                      — Unit tests (node:test) and synthetic payload fixtures
 bin/
   nexia-activate.js        — CLI helper to exchange an activation code for mobileId + apiKey

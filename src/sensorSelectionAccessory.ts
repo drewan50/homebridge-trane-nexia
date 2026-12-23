@@ -3,6 +3,7 @@ import type { CharacteristicValue, PlatformAccessory, Service } from 'homebridge
 import type { NexiaClient } from './nexia/client';
 import type { Thermostat, Zone } from './nexia/types';
 import { zoneRoomIqSensors } from './nexia/roomIq';
+import { finiteOrNull } from './nexia/zoneState';
 import { STALE_AFTER_MS, STALE_AFTER_POLLS } from './settings';
 import type { TraneNexiaPlatform } from './platform';
 
@@ -31,7 +32,9 @@ export class SensorSelectionAccessory {
   private desired: Set<number> | undefined; // flipped in the Home app, not sent yet
   private inFlight: Set<number> | undefined; // being sent now
   private sent: Promise<void> | undefined; // settles when that send does
-  private expected: { ids: Set<number>; until: number } | undefined; // accepted, not yet seen in a poll
+  // Accepted, not yet seen in a poll. `overlapped`: sent while an earlier change was unconfirmed, so a poll that
+  // happens to match may be older than both and confirms nothing until the settle window is over.
+  private expected: { ids: Set<number>; until: number; overlapped: boolean } | undefined;
   private cancelSend: (() => void) | undefined;
   private warnedNotApplied = false;
   private warnedUnknown = false;
@@ -120,12 +123,16 @@ export class SensorSelectionAccessory {
       this.present = new Set(sensors.map(s => s.id));
       for (const s of sensors) {
         this.names.set(s.id, s.name);
-        if (!this.switches.has(s.id)) this.addSwitch(s.id, s.name);
+        const svc = this.switches.get(s.id);
+        if (!svc) this.addSwitch(s.id, s.name);
+        else this.rename(svc, s.name);
       }
       this.removeGoneSwitches();
       // Only a complete report says what is selected: a sensor without a weight must not be shown as Off.
+      // The thermostat always uses at least one sensor, so all zeros is not a real selection either.
       if (sensors.every(s => s.weight !== undefined)) {
-        this.confirmed = new Set(sensors.filter(s => (s.weight ?? 0) > 0).map(s => s.id));
+        const used = sensors.filter(s => (s.weight ?? 0) > 0).map(s => s.id);
+        this.confirmed = used.length ? new Set(used) : undefined;
       }
       this.accessory.context.sensorIds = [...this.switches.keys()];
     }
@@ -137,7 +144,8 @@ export class SensorSelectionAccessory {
     if (this.expected) {
       if ([...this.expected.ids].some(id => !this.present.has(id))) {
         this.expected = undefined; // one of the chosen sensors is gone: only the thermostat's answer means anything now
-      } else if (this.confirmed && sameSet(this.confirmed, this.expected.ids)) {
+      } else if (this.confirmed && sameSet(this.confirmed, this.expected.ids)
+          && (!this.expected.overlapped || this.platform.now() >= this.expected.until)) {
         this.expected = undefined;
         this.warnedNotApplied = false;
       } else if (this.platform.now() >= this.expected.until) {
@@ -169,6 +177,16 @@ export class SensorSelectionAccessory {
         this.missing.delete(id);
       }
     }
+  }
+
+  /** Follows a rename made in Nexia, unless the switch was renamed in the Home app. */
+  private rename(svc: Service, name: string): void {
+    const { Characteristic } = this.platform;
+    const next = `Use ${name}`;
+    const previous = svc.getCharacteristic(Characteristic.Name).value;
+    if (previous === next) return;
+    if (svc.getCharacteristic(Characteristic.ConfiguredName).value === previous) svc.updateCharacteristic(Characteristic.ConfiguredName, next);
+    svc.updateCharacteristic(Characteristic.Name, next);
   }
 
   private push(): void {
@@ -215,16 +233,26 @@ export class SensorSelectionAccessory {
     return this.sent;
   }
 
-  private async write(want: Set<number>): Promise<void> {
+  /** The zone's list with the new weights. Throws rather than send anything that is not exactly the chosen
+   *  selection over a list we fully understand. */
+  private weightedList(want: Set<number>): unknown[] {
     const feature = this.zone.features?.find(f => f?.name === 'room_iq_sensors');
-    const raw = Array.isArray(feature?.sensors) ? (feature.sensors as Array<Record<string, unknown>>) : [];
+    const raw: unknown[] = Array.isArray(feature?.sensors) ? feature.sensors : [];
+    const ids = raw.map(s => (s && typeof s === 'object' ? finiteOrNull((s as Record<string, unknown>).id) : null));
+    if (ids.includes(null) || [...want].some(id => !ids.includes(id))) {
+      throw new Error("Nexia's latest sensor list is incomplete, so nothing was sent");
+    }
     const weight = 1 / want.size;
-    const body = raw.map(s => ({ ...s, weight: want.has(Number(s.id)) ? weight : 0 }));
+    return raw.map((s, i) => ({ ...(s as Record<string, unknown>), weight: want.has(ids[i] as number) ? weight : 0 }));
+  }
+
+  private async write(want: Set<number>): Promise<void> {
+    const overlapped = this.expected !== undefined;
     try {
-      await this.nexia.updateActiveSensors(this.zone, body);
-      this.expected = { ids: want, until: this.platform.now() + SELECTION_SETTLE_MS };
+      await this.nexia.updateActiveSensors(this.zone, this.weightedList(want));
+      this.expected = { ids: want, until: this.platform.now() + SELECTION_SETTLE_MS, overlapped };
       this.warnedNotApplied = false;
-      this.platform.log.info(`[${this.label()}] Zone temperature now uses: ${describe(want, this.names)}.`);
+      this.platform.log.info(`[${this.label()}] Asked the thermostat to use: ${describe(want, this.names)}.`);
     } catch (e) {
       this.platform.log.error(`[${this.label()}] Could not change which sensors are used: ${(e as Error).message}`);
       // Flips made meanwhile were built on the change that failed: drop them too and show the thermostat again.

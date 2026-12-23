@@ -239,3 +239,55 @@ test('selection: unknown weights are No Response, never Off, and nothing is writ
   g.poll(half);
   assert.equal(g.sw(5002).getter(), true, 'a partial report keeps the last known choice');
 });
+
+// ---- Fixes made after the review of the combined branch ----
+
+for (const [label, mangle] of [
+  ['an empty list', () => []],
+  ['a null entry', list => [...list, null]],
+  ['an entry with no id', list => [...list, { name: 'mystery', weight: 0.5 }]],
+  ['a chosen sensor missing', list => list.slice(0, 1)],
+]) {
+  test(`selection: ${label} at send time refuses the write and keeps working`, async () => {
+    const h = build();
+    h.sw(5001).setter(false);
+    const odd = roomiq();
+    const feature = odd.zones[0].features.find(f => f.name === 'room_iq_sensors');
+    feature.sensors = mangle(feature.sensors);
+    h.poll(odd);
+    await h.settle();
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.acc.writesPending(), false);
+    await h.acc.flushPendingWrites();
+  });
+}
+
+test('selection: undoing a change before it shows up is not confirmed by an older poll', async () => {
+  const h = build({ start: three() });
+  const weights = (a, b, c) => { const t = three(); sensorsOf(t).forEach((s, i) => { s.weight = [a, b, c][i]; }); return t; };
+  h.poll(weights(0.5, 0.5, 0));
+  h.sw(5002).setter(false); await h.settle(); // A only, accepted
+  h.sw(5002).setter(true); await h.settle();  // back to A and B, accepted
+  h.poll(weights(0.5, 0.5, 0));               // older than both
+  h.poll(weights(1, 0, 0));                   // the first change lands
+  assert.equal(h.sw(5002).value, true, 'still showing the latest choice');
+});
+
+test('selection: every weight 0 is unknown, not every switch Off', () => {
+  const zero = roomiq();
+  sensorsOf(zero).forEach(s => { s.weight = 0; });
+  const h = build({ start: zero });
+  assert.throws(() => h.sw(5001).getter(), isCommFailure);
+});
+
+test('selection: a sensor renamed in Nexia renames its switch, but not one renamed in the Home app', () => {
+  const h = build();
+  const name = (id, c) => h.accessory.getServiceById(Service.Switch, `roomiq-${id}`).char(c).value;
+  h.accessory.getServiceById(Service.Switch, 'roomiq-5001').setCharacteristic(Characteristic.ConfiguredName, 'My hall');
+  const t = roomiq();
+  sensorsOf(t).forEach(s => { s.name = `New ${s.id}`; });
+  h.poll(t);
+  assert.equal(name(5002, Characteristic.Name), 'Use New 5002');
+  assert.equal(name(5002, Characteristic.ConfiguredName), 'Use New 5002');
+  assert.equal(name(5001, Characteristic.ConfiguredName), 'My hall');
+});
