@@ -1,10 +1,13 @@
 {
   "displayName": "Trane Nexia Thermostat",
   "name": "homebridge-trane-nexia",
-  "version": "1.1.4",
+  "version": "1.2.0",
   "description": "Homebridge dynamic-platform plugin for Trane / American Standard thermostats (XL824, XL850, XL950, XL1050) via the Nexia cloud API",
   "license": "MIT",
   "author": "drewan50",
+  "contributors": [
+    "Greg Fiumara (https://github.com/gfiumara)"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/drewan50/homebridge-trane-nexia.git"

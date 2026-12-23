@@ -167,6 +167,8 @@ Open the Homebridge Config UI at `http://<homebridge-ip>:8581`, go to **Config**
 | `houseId`      | no       | auto     | Numeric house ID from the URL. Omit to auto-discover from session. |
 | `pollInterval` | no       | `30`     | Seconds between Nexia API polls, from 10 to 600. A value outside that range, or one that is not a number, is replaced by the nearest limit (or 30) and noted in the log. |
 | `outdoorTemperatureSensor` | no | `true` | Expose a HomeKit temperature sensor for the outdoor reading. Set `false` to disable. |
+| `remoteSensors` | no | `true` | Expose each RoomIQ remote sensor as a HomeKit temperature sensor. Set `false` to disable. |
+| `remoteSensorSelection` | no | `false` | Add switches to choose which RoomIQ sensors the thermostat averages. Changes thermostat settings. |
 | `appVersion`   | no       | —        | Only needed for `brand: "asair"` (sent as `X-AppVersion`). |
 | `apiUrl`       | no       | —        | Override the Nexia API base URL (for debugging). |
 | `debug`        | no       | `false`  | Verbose logging: every Nexia request, plus a per-thermostat summary of what the plugin read. Shown in the normal Homebridge log; you do not need to enable Homebridge's own debug mode. |
@@ -198,6 +200,32 @@ One HomeKit **Thermostat** accessory is created per zone. On single-zone thermos
 ### Outdoor temperature sensor
 
 If any thermostat on the account reports `has_outdoor_temperature`, the plugin adds one additional HomeKit **Temperature Sensor** accessory named "Outdoor Temperature" (shared across the house — Nexia reports a single outdoor reading, not one per thermostat). Disable it with `"outdoorTemperatureSensor": false` in the config.
+
+### Remote (RoomIQ) sensors
+
+If a thermostat has wireless RoomIQ sensors, each one gets its own accessory, named after the sensor in the Nexia app:
+
+| HomeKit service / characteristic | Source in Nexia API |
+| -------------------------------- | ------------------- |
+| Temperature Sensor `CurrentTemperature` | `room_iq_sensors.sensors[].temperature` (converted to °C), ignored while `temperature_valid` is false |
+| Temperature Sensor `StatusActive` | `connected` |
+| Humidity Sensor `CurrentRelativeHumidity` | `humidity`, only when the sensor reports a valid one |
+| Battery `BatteryLevel` / `StatusLowBattery` | `battery_level` / `battery_low`, only for sensors with a battery |
+
+A thermostat's own sensor and hardwired zone sensors are not added separately: the thermostat tile already shows the zone temperature, which is the average of the sensors selected in the Nexia app. Sensor readings come from the regular poll, so this adds no requests to Nexia. The plugin does not ask the thermostat to refresh them, so they can lag behind the room; keep that in mind for automations. Choose which sensors count toward the average in the Nexia app, or with the optional switches below. Disable these accessories with `"remoteSensors": false`.
+
+#### Choosing which sensors the thermostat uses (optional)
+
+With `"remoteSensorSelection": true`, each zone with two or more RoomIQ sensors also gets a "<Thermostat> Sensors" accessory (on zoned systems, "<Zone> Sensors") with one switch per sensor, the thermostat's built-in sensor included ("Use Hallway Thermostat", "Use Bedroom"). A switch that is on means that sensor counts toward the temperature the thermostat controls to; the chosen sensors are weighted equally, as in the Nexia app. Use them in scenes and automations, for example "Bedroom only" at night.
+
+- Flips are collected for 5 seconds, then sent as one change (`update_active_sensors`).
+- The thermostat needs at least one sensor. If a change would turn every switch off, nothing is sent and the switches go back. This is checked after the 5 seconds, so a scene can swap one sensor for another in either order.
+- Nexia applies the change in the background; the switches keep showing the new choice while it does, until the first successful update after 90 seconds at the latest. If a change fails, the switches go back to what the thermostat reports and the error is logged.
+- Changing the sensors changes the temperature the thermostat sees, so it can start or stop heating or cooling right away.
+- Until Nexia says which sensors are used, the switches show "No Response". A sensor removed from the thermostat shows off, and its switch is removed after it has been missing for several minutes.
+- Tested on a real XL824 with one wireless sensor. Zones with three or more sensors are untested.
+
+Remote sensor support and the selection switches were contributed by [Greg Fiumara (@gfiumara)](https://github.com/gfiumara).
 
 ### Writing setpoints
 
@@ -311,11 +339,15 @@ src/
   index.ts                 — Homebridge plugin entry point
   platform.ts              — DynamicPlatformPlugin: discovery, polling, accessory lifecycle
   thermostatAccessory.ts   — HomeKit Thermostat service mapping and set handlers
+  outdoorSensorAccessory.ts — Outdoor temperature sensor
+  remoteSensorAccessory.ts — RoomIQ remote sensor accessory
+  sensorSelectionAccessory.ts — Switches choosing which RoomIQ sensors are used
   settings.ts              — Brand URLs, platform name constants
   nexia/
     client.ts              — HTTP client: activate, getHouse, setZoneMode, setSetpoints
     types.ts               — TypeScript interfaces for Nexia API responses
     zoneState.ts           — Pure functions: which mode a zone is in and what it is doing (tested)
+    roomIq.ts              — Pure functions: reading RoomIQ sensor data
 test/                      — Unit tests (node:test) and synthetic payload fixtures
 bin/
   nexia-activate.js        — CLI helper to exchange an activation code for mobileId + apiKey
@@ -329,6 +361,10 @@ config.schema.json         — Homebridge Config UI X form schema
 ## Disclaimer
 
 This project is not affiliated with, endorsed by, or sponsored by Trane Technologies, American Standard, or Nexia. "Trane", "American Standard", and "Nexia" are trademarks of their respective owners, used here only to describe compatibility. The plugin talks to the same cloud API the official mobile apps use; use at your own risk.
+
+## Credits
+
+- [Greg Fiumara (@gfiumara)](https://github.com/gfiumara): RoomIQ remote sensors ([#7](https://github.com/drewan50/homebridge-trane-nexia/pull/7)) and sensor selection switches ([#8](https://github.com/drewan50/homebridge-trane-nexia/pull/8)).
 
 ## License
 

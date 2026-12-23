@@ -1,7 +1,7 @@
 ---
 name: senior-engineer
 description: Senior TypeScript / Homebridge engineer and implementer. Use PROACTIVELY to implement approved tasks from the plan one at a time. Writes TypeScript for the Homebridge plugin and Nexia client with tests, builds, and verifies. Only works on tasks in an approved plan.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 tools: Read, Write, Edit, Glob, Grep, Bash, WebSearch, WebFetch
 ---
 

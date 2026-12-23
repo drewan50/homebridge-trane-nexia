@@ -41,3 +41,7 @@ export function baseUrlFor(brand: BrandName): string {
     case 'asair': return ASAIR_BASE_URL;
   }
 }
+
+/** Something Nexia stops reporting is removed only after this many reads in a row over at least this long. */
+export const STALE_AFTER_POLLS = 3;
+export const STALE_AFTER_MS = 5 * 60 * 1000;
