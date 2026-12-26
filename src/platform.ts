@@ -14,6 +14,8 @@ import { OutdoorSensorAccessory } from './outdoorSensorAccessory';
 import { RemoteSensorAccessory } from './remoteSensorAccessory';
 import { SensorSelectionAccessory } from './sensorSelectionAccessory';
 import { thermostatRemoteSensors, zoneRoomIqSensors } from './nexia/roomIq';
+import { summarizeSensors } from './nexia/sensorSummary';
+import type { House } from './nexia/types';
 
 const MAX_BACKOFF_MINUTES = MAX_BACKOFF_MS / 60000;
 
@@ -33,6 +35,7 @@ export class TraneNexiaPlatform implements DynamicPlatformPlugin {
   // Accessories the last polls did not report, so a vendor glitch can't make us unregister them.
   private readonly missing: Map<string, { since: number; polls: number }> = new Map();
   private warnedEmptyHouse = false;
+  private loggedSensorSummary = false;
   // Poll health: consecutive failures drive the backoff, and what we last said keeps the log from repeating itself.
   private failures = 0;
   private lastFailureMessage = '';
@@ -193,6 +196,7 @@ export class TraneNexiaPlatform implements DynamicPlatformPlugin {
       return;
     }
     this.warnedEmptyHouse = false;
+    this.logSensorSummary(house);
     const seen = new Set<string>();
     for (const t of house.items) {
       for (const z of t.zones ?? []) {
@@ -300,6 +304,18 @@ export class TraneNexiaPlatform implements DynamicPlatformPlugin {
     }
 
     this.removeStaleAccessories(seen);
+  }
+
+  /** Once per start with the debug option on: what the payload says about sensors, for bug reports. */
+  private logSensorSummary(house: House): void {
+    if (!this.debugEnabled || this.loggedSensorSummary) return;
+    this.loggedSensorSummary = true;
+    try {
+      for (const line of summarizeSensors(house, this.config.remoteSensors !== false)) this.log.info(line);
+    } catch {
+      // A diagnostic must never fail a poll. The error text is not logged: it could quote the payload.
+      this.log.warn('[debug] sensors: could not summarize the Nexia response.');
+    }
   }
 
   /** Unregisters an accessory only after Nexia has failed to report it for several polls in a row AND for

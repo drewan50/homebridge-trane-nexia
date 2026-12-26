@@ -75,6 +75,8 @@ export interface Thermostat {
 export interface House {
   id: number;
   items: Thermostat[];
+  /** The response's `result` object as sent. Only described (keys and counts) in the debug sensor summary. */
+  result?: unknown;
 }
 
 export interface SessionResponse {
@@ -87,6 +89,7 @@ export interface SessionResponse {
 
 export interface HouseResponse {
   result: {
+    room_iq_enabled?: unknown;
     _links: {
       child: Array<{ data: { items: Thermostat[] } }>;
     };

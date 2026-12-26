@@ -280,9 +280,15 @@ Turn on the plugin's debug logging and look at the Homebridge log:
 
 1. In the Homebridge UI open **Plugins → Trane Nexia → Settings**, tick **Verbose debug logging**, and save. (Or add `"debug": true` to the `TraneNexia` block in `config.json`.) This is a plugin setting, **not** a command to type in the Homebridge terminal, and you do not need to turn on Homebridge's own debug mode.
 2. Restart Homebridge.
-3. Open the log (Homebridge UI → **Logs**, or `sudo hb-service logs`). You will see `[nexia]` lines for each request, and `[debug]` lines saying what the plugin read for each thermostat zone: the mode and which field it came from, the zone and system status, the temperature and the setpoints.
+3. Open the log (Homebridge UI → **Logs**, or `sudo hb-service logs`). You will see `[nexia]` lines for each request, and `[debug]` lines saying what the plugin read for each thermostat zone: the mode and which field it came from, the zone and system status, the temperature and the setpoints, plus the `[debug] sensors:` lines described below.
 
-If a tile shows the wrong mode (for example "Off" while the thermostat is set to Cool), or "No Response", please [open an issue](https://github.com/drewan50/homebridge-trane-nexia/issues) with your thermostat model (for example UX360) and paste the `[debug]` line for that thermostat, plus any `Could not read the thermostat mode` warning. These lines contain no Mobile ID or API Key and no address, but read them over before posting.
+#### A RoomIQ sensor does not appear
+
+With debug logging on, the plugin also writes a few `[debug] sensors:` lines once after each start, saying what Nexia's answer holds about sensors. [Open an issue](https://github.com/drewan50/homebridge-trane-nexia/issues) with your thermostat model and paste the `[debug]` lines. Paste only those: `[nexia]` lines contain your house and zone ids. The `[debug] sensors:` lines hold flags, counts and Nexia's own type and field names, never your names, ids, serial numbers or readings. The other `[debug]` line, one per thermostat zone, does include the zone or thermostat name (in square brackets), its temperature and its setpoints: replace the name if you prefer. Read the lines over before posting. Sensor support has only been tried on an XL824.
+
+#### Wrong mode or "No Response"
+
+If a tile shows the wrong mode (for example "Off" while the thermostat is set to Cool), or "No Response", please [open an issue](https://github.com/drewan50/homebridge-trane-nexia/issues) with your thermostat model (for example UX360) and paste the `[debug]` line for that thermostat, plus any `Could not read the thermostat mode` warning. These lines contain no Mobile ID or API Key and no address. The per-zone line does include the zone or thermostat name, temperature and setpoints (replace the name if you prefer), so read them over before posting.
 
 ### A thermostat shows "No Response" in the Home app
 
@@ -348,6 +354,7 @@ src/
     types.ts               — TypeScript interfaces for Nexia API responses
     zoneState.ts           — Pure functions: which mode a zone is in and what it is doing (tested)
     roomIq.ts              — Pure functions: reading RoomIQ sensor data
+    sensorSummary.ts       — Pure functions: the sanitized sensor summary for bug reports
 test/                      — Unit tests (node:test) and synthetic payload fixtures
 bin/
   nexia-activate.js        — CLI helper to exchange an activation code for mobileId + apiKey
