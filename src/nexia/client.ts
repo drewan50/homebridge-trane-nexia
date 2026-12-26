@@ -181,7 +181,7 @@ export class NexiaClient {
     if (!Array.isArray(items)) {
       throw new Error('Nexia house response missing items[]');
     }
-    return { id: Number(id), items };
+    return { id: Number(id), items, roomIqEnabled: r.result?.room_iq_enabled };
   }
 
   /** Mode change. The advertised action first (the XL824/XL850 expose `update_thermostat_mode`); `self` for

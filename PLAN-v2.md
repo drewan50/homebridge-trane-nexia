@@ -24,6 +24,10 @@ Carried over from [PLAN-v1](docs/plans/archive/PLAN-v1.md), which is archived (r
   - README: what to paste (the `[debug]` lines only: `[nexia]` lines contain house and zone ids), and that sensor support has only been tried on an XL824.
   - CHANGELOG `[Unreleased]`. Then review, release, and ask the reporter for the lines.
 
+## Discovered
+
+- [ ] D1 — **Thermostats nested in a `group` house item are not read** (found while doing B11). The reference library takes the children of a `type: "group"` item from `_links.child[].data`; the plugin reads only `zones` on top-level items, so a grouped thermostat would get no accessory. Not seen on a real account yet; the B11 `[debug] sensors:` lines will show whether a reporter has one.
+
 ## Notes
 
 - Every item needs a Product and a Technical section before it can be approved (see `CLAUDE.md`, "Agent pipeline").

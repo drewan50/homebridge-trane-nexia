@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- With `debug` on, a few `[debug] sensors:` lines are logged once after each start, saying what Nexia's answer holds about sensors (flags, counts, and Nexia's own type and field names; no names, ids, serial numbers or readings). This is to find out why a wireless sensor does not appear on some models, such as the UX360 ([#10](https://github.com/drewan50/homebridge-trane-nexia/issues/10)). Nothing else changes.
+
 ## [1.2.0] - 2026-12-22
 
 Both features in this release were contributed by **Greg Fiumara ([@gfiumara](https://github.com/gfiumara))**, who also tested them on their own XL824. Thank you!

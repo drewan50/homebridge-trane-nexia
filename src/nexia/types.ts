@@ -75,6 +75,8 @@ export interface Thermostat {
 export interface House {
   id: number;
   items: Thermostat[];
+  /** The house-level `room_iq_enabled`, as sent. Only reported in the debug sensor summary. */
+  roomIqEnabled?: unknown;
 }
 
 export interface SessionResponse {
@@ -87,6 +89,7 @@ export interface SessionResponse {
 
 export interface HouseResponse {
   result: {
+    room_iq_enabled?: unknown;
     _links: {
       child: Array<{ data: { items: Thermostat[] } }>;
     };
