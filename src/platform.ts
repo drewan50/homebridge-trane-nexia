@@ -311,7 +311,7 @@ export class TraneNexiaPlatform implements DynamicPlatformPlugin {
     if (!this.debugEnabled || this.loggedSensorSummary) return;
     this.loggedSensorSummary = true;
     try {
-      for (const line of summarizeSensors(house)) this.log.info(line);
+      for (const line of summarizeSensors(house, this.config.remoteSensors !== false)) this.log.info(line);
     } catch {
       // A diagnostic must never fail a poll. The error text is not logged: it could quote the payload.
       this.log.warn('[debug] sensors: could not summarize the Nexia response.');
