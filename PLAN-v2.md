@@ -24,6 +24,7 @@ Carried over from [PLAN-v1](docs/plans/archive/PLAN-v1.md), which is archived (r
   - No new requests, no change to accessories, identity, parsing, writes or dependencies. A failure in the summary must never fail a poll.
   - README: what to paste (the `[debug]` lines only: `[nexia]` lines contain house and zone ids), and that sensor support has only been tried on an XL824.
   - CHANGELOG `[Unreleased]`. Then review, release, and ask the reporter for the lines.
+  - **Outcome (2026-12-27):** released as 1.2.1. The reporter's lines showed no `room_iq_sensors` and no sensor key on the thermostat or zone (house `room_iq_enabled=true`); they see the sensor only as "assigned" on the UX360. No code fix; issue #10 closed as not planned, README notes the limit.
 
 ## Discovered
 

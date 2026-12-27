@@ -203,6 +203,8 @@ If any thermostat on the account reports `has_outdoor_temperature`, the plugin a
 
 ### Remote (RoomIQ) sensors
 
+**UX360 (Trane / American Standard Link):** wireless sensors may not be available as separate accessories. On the one UX360 system checked ([#10](https://github.com/drewan50/homebridge-trane-nexia/issues/10)), Nexia sent no sensor list, so the plugin had nothing to show. The thermostat still averages the sensor into its own temperature, which the thermostat tile shows.
+
 If a thermostat has wireless RoomIQ sensors, each one gets its own accessory, named after the sensor in the Nexia app:
 
 | HomeKit service / characteristic | Source in Nexia API |
